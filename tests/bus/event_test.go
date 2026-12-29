@@ -130,6 +130,9 @@ func TestValidate(t *testing.T) {
 		{"entity: unknown relation", bus.EntityDiscovered{Kind: bus.KindIP, Value: "x", Relation: "LIKES"}, false},
 		{"entity: unknown parent kind", bus.EntityDiscovered{Kind: bus.KindIP, Value: "x", ParentKind: "planet"}, false},
 
+		{"entity: parent value without kind", bus.EntityDiscovered{Kind: bus.KindIP, Value: "x", ParentValue: "example.com"}, false},
+		{"entity: parent kind without value", bus.EntityDiscovered{Kind: bus.KindIP, Value: "x", ParentKind: bus.KindDomain, ParentValue: " "}, false},
+
 		{"tech: valid", validTech(), true},
 		{"tech: version is optional", with(validTech(), func(p *tech) { p.Version = "" }), true},
 		{"tech: unknown entity kind", with(validTech(), func(p *tech) { p.EntityKind = "planet" }), false},
@@ -275,5 +278,23 @@ func TestAdvisoryJSON(t *testing.T) {
 	}
 	if !strings.Contains(string(out), `"affected":[]`) {
 		t.Errorf("nil Affected should be [], got %s", out)
+	}
+}
+
+func TestAdvisorySeverityIsNormalized(t *testing.T) {
+	for in, want := range map[bus.AdvisorySeverity]bus.AdvisorySeverity{
+		" high ": bus.AdvisorySeverityHigh, "Critical": bus.AdvisorySeverityCritical, "LOW": bus.AdvisorySeverityLow, "": "",
+	} {
+		evt, err := bus.NewEvent("ti.osv", "c", 0, with(validAdvisory(), func(p *bus.AdvisoryIngested) { p.Severity = in }))
+		if err != nil {
+			t.Fatalf("severity %q: %v", in, err)
+		}
+		var got bus.AdvisoryIngested
+		if err := json.Unmarshal(evt.Payload, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Severity != want {
+			t.Errorf("severity %q was stored as %q, want %q", in, got.Severity, want)
+		}
 	}
 }

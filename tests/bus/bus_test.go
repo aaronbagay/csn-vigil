@@ -191,6 +191,27 @@ func TestTypedSubscribeSkipsMalformedJSON(t *testing.T) {
 	}
 }
 
+func TestTypedSubscribeSkipsOtherPayloadTypes(t *testing.T) {
+	b := bus.New()
+	mismatched, matched := 0, 0
+	bus.Subscribe(b, bus.EvtEntityDiscovered, func(context.Context, bus.Event, bus.TechFingerprinted) { mismatched++ })
+	bus.Subscribe(b, bus.EvtEntityDiscovered, func(context.Context, bus.Event, *bus.EntityDiscovered) { matched++ })
+	if err := bus.Publish(context.Background(), b, "ui", "c", 0, domain("example.com")); err != nil {
+		t.Fatal(err)
+	}
+	if mismatched != 0 {
+		t.Error("a handler for another payload type ran with an empty payload")
+	}
+	if matched != 1 {
+		t.Errorf("handler with a pointer payload ran %d times, want 1", matched)
+	}
+	// JSON null leaves a pointer payload nil, so there is nothing to handle.
+	b.PublishRaw(context.Background(), bus.Event{Type: bus.EvtEntityDiscovered, Payload: json.RawMessage(`null`)})
+	if matched != 1 {
+		t.Error("handler ran on a null payload")
+	}
+}
+
 // Most useful with -race.
 func TestConcurrentPublishAndSubscribe(t *testing.T) {
 	b := bus.New()
