@@ -12,7 +12,7 @@ This guide breaks `csn-vigil` into **6 sequential milestones** so you can build,
 * [ ] Implement `bus.Event`, `bus.Bus` (topic + `*` subscriptions, bounded worker pool, `DedupeKey` TTL cache, `MaxDepth` guard, panic recovery -> `module.error`).
 * [ ] Implement `store.DB` with `WAL` pragmas, DDL migrations (`events`, `entities`, `edges`, `entity_components`, `advisories`, `advisories_fts`, `exposures`, `module_configs`, `scope_rules`), and atomic Storage Subscriber.
 * [ ] Implement `VACUUM INTO` case snapshot export and `events` replay reader.
-* **Exit Gate:** `CGO_ENABLED=0 go test -race ./internal/bus/... ./internal/store/...` passes.
+* **Exit Gate:** `CGO_ENABLED=1 go test -race ./tests/bus/... ./tests/store/...` passes.
 
 ### Milestone 2 — Module Kernel, Rate Limiter & Scope Guard
 **Packages:** `internal/module`
@@ -69,8 +69,8 @@ All automated tests must run **100% offline** using `httptest.NewServer`, custom
 
 ### Verification Commands
 ```bash
-# 1. Full unit + concurrency race suite (zero CGO)
-CGO_ENABLED=0 go test -race -v ./...
+# 1. Full unit + concurrency race suite (the race detector needs cgo)
+CGO_ENABLED=1 go test -race -v ./...
 
 # 2. Static vulnerability & vet checks
 go vet ./...

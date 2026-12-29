@@ -1,0 +1,25 @@
+{{- /*
+layout.html: the frame around every page. Each page defines "title" and "content".
+
+TODO (docs/api_and_ui_spec.md section 3): the open exposures badge in the header.
+No inline <script>, <style>, or on... attributes: the CSP blocks them.
+*/ -}}
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{template "title" .}} · csn-vigil</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <nav>
+    <a href="/">Workbench</a>
+    <a href="/radar">Radar</a>
+    <a href="/events">Events</a>
+    <a href="/modules">Modules</a>
+  </nav>
+  <main>{{template "content" .}}</main>
+</body>
+</html>{{end}}
