@@ -76,11 +76,23 @@ flowchart LR
 
 ### Build from Source
 ```bash
-# Run offline unit & race tests
-CGO_ENABLED=0 go test -race -v ./...
+# Run offline unit tests
+go test ./...
+
+# Same, with the race detector (needs cgo and a C compiler)
+CGO_ENABLED=1 go test -race ./...
 
 # Build single static binary
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/csn-vigil ./cmd/csn-vigil
+```
+
+### Working on the Stubs
+Most functions are stubs: the signature, the spec section it comes from, and TODO notes, with a body of `panic(todo.NotImplemented("..."))`. Tests that reach a stub are **skipped** and name it. Replace the panic with real code and those tests start running.
+
+```bash
+go test -v ./tests/store          # shows which stub each skipped test needs
+CSN_STRICT=1 go test ./...        # unfinished stubs fail instead of skip
+go test -coverpkg=./internal/... ./tests/...
 ```
 
 ### Run
