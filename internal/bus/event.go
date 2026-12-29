@@ -148,6 +148,9 @@ func (p EntityDiscovered) Validate() error {
 	if p.ParentKind != "" && !p.ParentKind.Valid() {
 		return fmt.Errorf("invalid parent_kind %q", p.ParentKind)
 	}
+	if (p.ParentKind == "") != (strings.TrimSpace(p.ParentValue) == "") {
+		return fmt.Errorf("parent_kind and parent_value must be set together")
+	}
 	return nil
 }
 
@@ -236,8 +239,14 @@ const (
 	AdvisorySeverityUnknown  AdvisorySeverity = "UNKNOWN"
 )
 
+// Normalize returns s trimmed and in upper case, the form of the constants above.
+func (s AdvisorySeverity) Normalize() AdvisorySeverity {
+	return AdvisorySeverity(strings.ToUpper(strings.TrimSpace(string(s))))
+}
+
+// Valid reports whether s is a supported severity, ignoring case and outer spaces.
 func (s AdvisorySeverity) Valid() bool {
-	switch AdvisorySeverity(strings.ToUpper(strings.TrimSpace(string(s)))) {
+	switch s.Normalize() {
 	case AdvisorySeverityCritical, AdvisorySeverityHigh, AdvisorySeverityMedium, AdvisorySeverityLow, AdvisorySeverityUnknown:
 		return true
 	default:
@@ -329,10 +338,12 @@ func (p AdvisoryIngested) Validate() error {
 	return nil
 }
 
-// MarshalJSON ensures a nil Affected slice serializes as [] rather than null.
+// MarshalJSON normalizes Severity and ensures a nil Affected slice serializes as
+// [] rather than null.
 func (p AdvisoryIngested) MarshalJSON() ([]byte, error) {
 	type advisoryAlias AdvisoryIngested
 	alias := advisoryAlias(p)
+	alias.Severity = alias.Severity.Normalize()
 	if alias.Affected == nil {
 		alias.Affected = []AffectedTarget{}
 	}

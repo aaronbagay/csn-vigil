@@ -62,7 +62,6 @@ func (s *Store) Close() error {
 //   - Roll back everything on any error, including a payload that won't decode.
 //   - Normalize entity values the way DedupeKey does (trim, lowercase), or
 //     "API.example.com" becomes a second node.
-//   - Store severity in upper case. AdvisorySeverity.Valid also accepts "high".
 //   - The same CVE can come from KEV and from OSV. Decide how the two merge. A
 //     later OSV record should not clear is_kev.
 func (s *Store) Apply(ctx context.Context, evt bus.Event) error {

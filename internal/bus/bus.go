@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"sync"
@@ -86,10 +87,20 @@ func (b *Bus) PublishRaw(ctx context.Context, evt Event) {
 }
 
 // Subscribe registers a typed handler for events whose payload decodes into T.
+// Events are skipped if their payload is malformed or null, or if T is the
+// payload of a different EventType.
 func Subscribe[T EventPayload](b *Bus, eventType EventType, fn func(context.Context, Event, T)) (unsubscribe func()) {
 	return b.SubscribeRaw(eventType, func(ctx context.Context, evt Event) {
+		if string(bytes.TrimSpace(evt.Payload)) == "null" {
+			return
+		}
 		var payload T
 		if err := json.Unmarshal(evt.Payload, &payload); err != nil {
+			return
+		}
+		// JSON ignores unknown fields, so another type's payload decodes into an
+		// empty T without an error.
+		if payload.EventType() != evt.Type {
 			return
 		}
 		fn(ctx, evt, payload)
