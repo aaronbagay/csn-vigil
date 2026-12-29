@@ -1,0 +1,147 @@
+# CI (continuous integration): GitHub runs these checks on its own machines and
+# shows a green tick or a red cross on the pull request. It publishes nothing.
+#
+# A workflow is made of jobs, and a job is made of steps. Jobs run at the same
+# time on separate, empty machines, so each one downloads the code and installs
+# Go for itself.
+name: CI
+
+# When to run: on every pull request, each time it gets new commits, and again
+# on main after a merge.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The token GitHub gives this workflow can read the code and change nothing.
+permissions:
+  contents: read
+
+# If you push again while a pull request's checks are running, cancel the old
+# run. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Quick checks that read the code without running it.
+  lint:
+    name: Format and vet
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # "uses" runs a ready-made action. This one downloads the repository.
+      - uses: actions/checkout@v7
+
+      # Installs the Go version named in go.mod, so there is one place to change it.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # gofmt -l lists badly formatted files but still exits successfully, so
+      # this fails the step itself when the list is not empty.
+      # To fix a failure, run: gofmt -w .
+      - name: Check formatting
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "These files need gofmt -w:"
+            echo "$files"
+            exit 1
+          fi
+
+      # Finds likely mistakes that still compile, such as a wrong Printf verb.
+      - name: Vet
+        run: go vet ./...
+
+  test:
+    name: Test (${{ matrix.os }})
+    # A matrix runs the same job once for each value in the list.
+    strategy:
+      # Let the other system finish when one fails, to see if both are affected.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # Use bash on Windows too, instead of its default PowerShell. Naming bash
+    # here also makes "go test | tee" below fail when go test fails.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # -race reports goroutines that touch the same data without a lock. It
+      # needs cgo, unlike the real builds below. tee also saves the output to a
+      # file for the next step.
+      - name: Test with the race detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -v ./... | tee test.log
+
+      # Tests that reach an unwritten stub are skipped, and a skip still counts
+      # as green. This puts the real numbers on the run's summary page.
+      # Once every stub is written, add CSN_STRICT: "1" to the env above, and
+      # reaching a stub will fail the run instead.
+      - name: Count passed and skipped tests
+        # Run even if the tests failed, but not if the run was cancelled.
+        if: ${{ !cancelled() }}
+        run: |
+          # grep -c prints 0 but reports failure when nothing matches, hence "|| true".
+          passed=$(grep -c '^--- PASS' test.log || true)
+          skipped=$(grep -c '^--- SKIP' test.log || true)
+          failed=$(grep -c '^--- FAIL' test.log || true)
+          {
+            echo "### Tests on ${{ matrix.os }}"
+            echo "| Passed | Skipped | Failed |"
+            echo "| --- | --- | --- |"
+            echo "| $passed | $skipped | $failed |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Proves that the program compiles for each system the spec promises
+  # (NFR-PORT-01). The files are thrown away when the job ends.
+  build:
+    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 } # macOS on Apple silicon
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # Go can build for another system when GOOS and GOARCH are set.
+      # CGO_ENABLED=0 keeps C code out, so the result is one standalone file.
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: go build -trimpath -ldflags="-s -w" -o ./dist/ ./cmd/csn-vigil
+
+  # Looks up Go and the project's dependencies in Go's vulnerability database,
+  # and fails only if the code calls an affected function. This can turn red
+  # with no change of yours, when a new vulnerability is published. The fix is
+  # usually a newer version in go.mod.
+  vulnerabilities:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

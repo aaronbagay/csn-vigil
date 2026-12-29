@@ -116,5 +116,3 @@ func Publish[T EventPayload](ctx context.Context, b *Bus, source, correlationID 
 	b.PublishRaw(ctx, evt)
 	return nil
 }
-
-
