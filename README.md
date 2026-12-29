@@ -1,4 +1,4 @@
-# `csn-vigil`
+# `csn-vigil` (Design Stage, Not working yet)
 
 **A portable, single-binary OSINT Workbench and Threat Intelligence / CVE Relevance Radar built in Pure Go on an in-process Event-Driven Architecture (EDA).**
 
